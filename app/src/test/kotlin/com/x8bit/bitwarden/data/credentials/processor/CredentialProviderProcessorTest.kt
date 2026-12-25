@@ -504,6 +504,142 @@ class CredentialProviderProcessorTest {
     }
 
     @Test
+    fun `processCreateCredentialRequest should fall back to email for blank password name`() {
+        val request: BeginCreatePasswordCredentialRequest = mockk {
+            every { callingAppInfo } returns mockk(relaxed = true)
+            every { candidateQueryData } returns Bundle()
+        }
+        val callback: OutcomeReceiver<BeginCreateCredentialResponse, CreateCredentialException> =
+            mockk()
+        val captureSlot = slot<BeginCreateCredentialResponse>()
+        val mockIntent: PendingIntent = mockk()
+        val baseAccount = DEFAULT_USER_STATE.accounts.first()
+        mutableUserStateFlow.value = DEFAULT_USER_STATE.copy(
+            accounts = listOf(
+                baseAccount.copy(
+                    userId = "mockUserId-0",
+                    name = null,
+                    email = "mockEmail-0",
+                ),
+                baseAccount.copy(
+                    userId = "mockUserId-1",
+                    name = "",
+                    email = "mockEmail-1",
+                ),
+                baseAccount.copy(
+                    userId = "mockUserId-2",
+                    name = "   ",
+                    email = "mockEmail-2",
+                ),
+                baseAccount.copy(
+                    userId = "mockUserId-3",
+                    name = "Mock Name",
+                    email = "mockEmail-3",
+                ),
+            ),
+        )
+        every { context.packageName } returns "com.x8bit.bitwarden"
+        every { context.getString(any(), any()) } returns "mockDescription"
+        every {
+            pendingIntentManager.createPasswordCreationPendingIntent(
+                userId = any(),
+            )
+        } returns mockIntent
+        every { authRepository.getOrCreateCipher(userId = any()) } returns mockk<Cipher>()
+        every { cancellationSignal.setOnCancelListener(any()) } just runs
+        every { callback.onResult(capture(captureSlot)) } just runs
+
+        credentialProviderProcessor.processCreateCredentialRequest(
+            request = request,
+            cancellationSignal = cancellationSignal,
+            callback = callback,
+        )
+
+        verify(exactly = 1) { callback.onResult(any()) }
+        verify(exactly = 0) { callback.onError(any()) }
+
+        assertEquals(
+            listOf(
+                "mockEmail-0",
+                "mockEmail-1",
+                "mockEmail-2",
+                "Mock Name",
+            ),
+            captureSlot.captured.createEntries.map { it.accountName },
+        )
+    }
+
+    @Test
+    fun `processCreateCredentialRequest should fall back to email for blank passkey name`() {
+        val request: BeginCreatePublicKeyCredentialRequest = mockk {
+            every { callingAppInfo } returns mockk(relaxed = true)
+        }
+        val candidateQueryData: Bundle = mockk()
+        val callback: OutcomeReceiver<BeginCreateCredentialResponse, CreateCredentialException> =
+            mockk()
+        val captureSlot = slot<BeginCreateCredentialResponse>()
+        val mockIntent: PendingIntent = mockk()
+        val baseAccount = DEFAULT_USER_STATE.accounts.first()
+        mutableUserStateFlow.value = DEFAULT_USER_STATE.copy(
+            accounts = listOf(
+                baseAccount.copy(
+                    userId = "mockUserId-0",
+                    name = null,
+                    email = "mockEmail-0",
+                ),
+                baseAccount.copy(
+                    userId = "mockUserId-1",
+                    name = "",
+                    email = "mockEmail-1",
+                ),
+                baseAccount.copy(
+                    userId = "mockUserId-2",
+                    name = "   ",
+                    email = "mockEmail-2",
+                ),
+                baseAccount.copy(
+                    userId = "mockUserId-3",
+                    name = "Mock Name",
+                    email = "mockEmail-3",
+                ),
+            ),
+        )
+        every { context.packageName } returns "com.x8bit.bitwarden"
+        every { context.getString(any(), any()) } returns "mockDescription"
+        every {
+            pendingIntentManager.createFido2CreationPendingIntent(
+                userId = any(),
+            )
+        } returns mockIntent
+        every { authRepository.getOrCreateCipher(userId = any()) } returns mockk<Cipher>()
+        every { cancellationSignal.setOnCancelListener(any()) } just runs
+        every { request.candidateQueryData } returns candidateQueryData
+        every {
+            candidateQueryData.getString("androidx.credentials.BUNDLE_KEY_REQUEST_JSON")
+        } returns "{\"mockJsonRequest\":1}"
+        every { callback.onResult(capture(captureSlot)) } just runs
+
+        credentialProviderProcessor.processCreateCredentialRequest(
+            request = request,
+            cancellationSignal = cancellationSignal,
+            callback = callback,
+        )
+
+        verify(exactly = 1) { callback.onResult(any()) }
+        verify(exactly = 0) { callback.onError(any()) }
+
+        assertEquals(
+            listOf(
+                "mockEmail-0",
+                "mockEmail-1",
+                "mockEmail-2",
+                "Mock Name",
+            ),
+            captureSlot.captured.createEntries.map { it.accountName },
+        )
+    }
+
+    @Test
     fun `processGetCredentialRequest should invoke callback with error when user state is null`() {
         val request: BeginGetCredentialRequest = mockk {
             every { callingAppInfo } returns mockk(relaxed = true)
